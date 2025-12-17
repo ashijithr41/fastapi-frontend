@@ -1,0 +1,144 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Document Intelligence Console</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<div class="header">
+  <img src="/static/logo.png">
+  <h2>Document Intelligence Console</h2>
+</div>
+
+<div id="step1" style="padding:40px; max-width:900px; margin:auto">
+  <div class="card">
+    <h3>Upload & Configure</h3><br>
+    <form id="uploadForm">
+      <label>Upload Documents</label>
+      <input class="input" type="file" name="files" multiple required><br><br>
+
+      <label>Optional Text</label>
+      <textarea class="input" name="optional_text"></textarea><br><br>
+
+      <label>Or Upload JSON</label>
+      <input class="input" type="file" name="optional_json" accept=".json"><br><br>
+
+      <label>Output Format</label>
+      <select class="input" name="output_format">
+        <option value="json">JSON</option>
+        <option value="csv">CSV</option>
+        <option value="excel">Excel</option>
+      </select><br><br>
+
+      <button class="btn">Process Documents →</button>
+    </form>
+  </div>
+</div>
+
+<div id="step2" class="hidden" style="padding:30px">
+  <div class="progress" id="progress"></div>
+
+  <div class="card" style="margin-bottom:16px">
+    <label><b>Select File</b></label>
+    <select id="fileSelect" class="input"></select>
+  </div>
+
+  <div class="card" style="margin-bottom:20px">
+    Confidence:
+    <span id="confidence" class="badge"></span>
+    &nbsp;&nbsp;
+    Processed by:
+    <span id="processedBy" class="badge badge-blue"></span>
+    &nbsp;&nbsp;
+    <button class="btn" id="downloadBtn">Download Output</button>
+  </div>
+
+  <div class="grid-2">
+    <div class="panel card">
+      <h4>Preview</h4>
+      <div class="panel-content" id="previewBox"></div>
+    </div>
+
+    <div class="panel card">
+      <h4>Output</h4>
+      <div class="panel-content">
+        <pre id="outputBox"></pre>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let jobId=null, jobData=null;
+
+document.getElementById("uploadForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const res = await fetch("/submit",{method:"POST",body:new FormData(e.target)});
+  const data = await res.json();
+  jobId=data.job_id;
+
+  document.getElementById("step1").classList.add("hidden");
+  document.getElementById("step2").classList.remove("hidden");
+
+  setInterval(poll,2000);
+};
+
+async function poll(){
+  const r=await fetch(`/job-status/${jobId}`);
+  jobData=await r.json();
+  document.getElementById("progress").innerText =
+    `${jobData.completed} / ${jobData.total} files processed`;
+  updateDropdown();
+}
+
+function updateDropdown(){
+  const sel=document.getElementById("fileSelect");
+  const cur=sel.value;
+  sel.innerHTML="";
+  for (const [name,f] of Object.entries(jobData.files)){
+    const o=document.createElement("option");
+    o.value=name;
+    o.innerText=`${name} — ${f.status}`;
+    sel.appendChild(o);
+  }
+  if(cur) sel.value=cur;
+  renderSelected();
+}
+
+function setConfidence(c){
+  const el=document.getElementById("confidence");
+  el.innerText=c+"%";
+  el.className="badge";
+  if(c>=90) el.classList.add("badge-green");
+  else if(c>=75) el.classList.add("badge-yellow");
+  else el.classList.add("badge-red");
+}
+
+function renderPreview(path){
+  const box=document.getElementById("previewBox");
+  if(path.endsWith(".pdf")){
+    box.innerHTML=`<iframe src="/${path}"></iframe>`;
+  } else {
+    box.innerHTML=`<img src="/${path}" style="max-width:100%">`;
+  }
+}
+
+function renderSelected(){
+  const sel=document.getElementById("fileSelect");
+  const f=jobData.files[sel.value];
+  if(!f || f.status!=="completed") return;
+
+  setConfidence(f.confidence);
+  document.getElementById("processedBy").innerText=f.processed;
+  document.getElementById("outputBox").innerText=JSON.stringify(f.output_json,null,2);
+  document.getElementById("downloadBtn").onclick=()=>{
+    window.location=`/download?path=${f.download}`;
+  };
+  renderPreview(f.path);
+}
+</script>
+
+</body>
+</html>
